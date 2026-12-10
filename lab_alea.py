@@ -198,6 +198,11 @@ def evaluer(cur, meta):
     S_rows = cur.fetchall(); S = {(u, t) for u, t, _, _ in S_rows}
     cur.execute("SELECT utilisateur, table_sensible FROM reel_config.v_a_plat"); P = {tuple(r) for r in cur.fetchall()}
     SD = {(u, t) for (u, t) in S if t not in legit[meta["users"][u]]}      # structure filtrée par les droits déclarés
+    # Référence NATIVE (mesure E1) : has_table_privilege(compte, table, 'SELECT') ; ne voit ni la RLS ni l'exécution de fonctions
+    cur.execute("SELECT r.rolname, t.table_name FROM pg_roles r CROSS JOIN reel_config.tables_sensibles t "
+                "WHERE r.rolname LIKE 'reel\\_u\\_%' AND has_table_privilege(r.oid, t.table_name, 'SELECT')")
+    N = {tuple(r) for r in cur.fetchall()}
+    ND = {(u, t) for (u, t) in N if t not in legit[meta["users"][u]]}      # native filtrée par les droits déclarés
     cur.execute("SELECT table_name FROM reel_config.v_latents"); lat = {r[0] for r in cur.fetchall()}
     lat_vrai = {t for t, m in meta["rls_tables"].items() if m == "enable"}
     cat = {p: categories(meta, p[0], p[1], vo) for p, vo in expo.items()}
@@ -214,6 +219,7 @@ def evaluer(cur, meta):
         fp[(u, t)] = raison
     return dict(V=len(expo), cat={f"{u}|{t}": sorted(c) for (u, t), c in cat.items()},
                 S=sorted(f"{u}|{t}" for u, t in S), P=sorted(f"{u}|{t}" for u, t in P), SD=sorted(f"{u}|{t}" for u, t in SD),
+                N=sorted(f"{u}|{t}" for u, t in N), ND=sorted(f"{u}|{t}" for u, t in ND),
                 expo=sorted(f"{u}|{t}" for u, t in expo), fp={f"{u}|{t}": r for (u, t), r in fp.items()},
                 lat=sorted(lat), lat_vrai=sorted(lat_vrai), nU=meta["nU"], nS=len(meta["sens"]),
                 m1=len(meta["m1"]), m3=len(meta["m3"]),
@@ -235,7 +241,7 @@ def agreger(rs, ens="dans"):
     """ens = 'dans' (périmètre : on retire les paires dont la SEULE explication est hors périmètre) ou 'tout'."""
     HORS = {"X1", "X2a", "X2b", "X3"}
     out = {}
-    for nom in ("S", "P", "SD"):
+    for nom in ("S", "P", "SD", "N", "ND"):
         tp = fp = fn = 0
         for r in rs:
             V = set(r["expo"]); hp = {p for p, c in r["cat"].items() if set(c) <= HORS}
@@ -256,33 +262,49 @@ def boot_ic(rs, nom, ens, idx=4, B=1000, seed=7):
     return vals[int(.025 * len(vals))], vals[int(.975 * len(vals)) - 1]
 
 
+def boot_ic_graine(rs, nom, ens, idx=4, B=1000, seed=7):
+    """E4 : intervalle par rééchantillonnage des GRAINES (unité indépendante), chaque graine emportant ses 6 régimes."""
+    par = {}
+    for r in rs: par.setdefault(r["seed"], []).append(r)
+    graines = sorted(par); rng = random.Random(seed); vals = []
+    for _ in range(B):
+        ech = [x for g in (graines[rng.randrange(len(graines))] for _ in graines) for x in par[g]]
+        vals.append(agreger(ech, ens)[nom][idx])
+    vals = sorted(v for v in vals if v == v)
+    return vals[int(.025 * len(vals))], vals[int(.975 * len(vals)) - 1]
+
+
 def rapport(rs, sortie):
     L = []; w = lambda s="": (print(s), L.append(s))
     nconf = len(rs); w(f"===== {nconf} configurations aléatoires ; vérité terrain par EXÉCUTION =====")
     w(f"Comptes par configuration : {min(r['nU'] for r in rs)}-{max(r['nU'] for r in rs)} ; tables sensibles : {min(r['nS'] for r in rs)}-{max(r['nS'] for r in rs)} ; "
       f"expositions réelles au total : {sum(r['V'] for r in rs)} paires (compte, table) sur {nconf} configurations")
-    noms = {"S": "Structure (R1+R2)", "P": "Lecture à plat", "SD": "Structure + droits déclarés"}
+    noms = {"S": "Structure (R1+R2)", "P": "Lecture à plat", "SD": "Structure + droits déclarés",
+            "N": "has_table_privilege", "ND": "has_table_privilege moins déclarés"}
     HORS = {"X1", "X2a", "X2b", "X3"}
     for ens, titre in (("dans", "A. DANS le périmètre du détecteur (M1 héritage, M2 fonction SECURITY DEFINER, M3 affectation erronée ; leurres inclus)"),
                        ("tout", "B. TOUTES les expositions, y compris mécanismes hors périmètre (X1 SQL dynamique, X2 droit PUBLIC, X3 politique permissive)")):
         w(f"\n## {titre}")
         a = agreger(rs, ens)
-        w(f"{'Méthode':32s} {'VP':>6s} {'FP':>6s} {'FN':>6s} {'Préc.':>7s} {'Rappel':>7s} {'F1':>6s}   IC95 % précision | IC95 % rappel (rééchantillonnage des configurations)")
-        for k in ("P", "S", "SD"):
+        w(f"{'Méthode':32s} {'VP':>6s} {'FP':>6s} {'FN':>6s} {'Préc.':>7s} {'Rappel':>7s} {'F1':>6s}   IC95 % précision | IC95 % rappel (rééchantillonnage des configurations) || par graine (E4)")
+        for k in ("P", "N", "ND", "S", "SD"):
             tp, fp, fn, p, r_, f = a[k]; lo, hi = boot_ic(rs, k, ens, 4); plo, phi = boot_ic(rs, k, ens, 3)
-            w(f"{noms[k]:32s} {tp:6d} {fp:6d} {fn:6d} {p*100:6.1f}% {r_*100:6.1f}% {f*100:5.1f}%   [{plo*100:.1f}-{phi*100:.1f}] | [{lo*100:.1f}-{hi*100:.1f}]")
+            glo, ghi = boot_ic_graine(rs, k, ens, 4); gplo, gphi = boot_ic_graine(rs, k, ens, 3)
+            w(f"{noms[k]:32s} {tp:6d} {fp:6d} {fn:6d} {p*100:6.1f}% {r_*100:6.1f}% {f*100:5.1f}%   [{plo*100:.1f}-{phi*100:.1f}] | [{lo*100:.1f}-{hi*100:.1f}]  ||  [{gplo*100:.1f}-{gphi*100:.1f}] | [{glo*100:.1f}-{ghi*100:.1f}]")
     w("\n## C. Rappel par type de brèche (paires n'ayant qu'UNE cause ; les paires à causes multiples sont à part)")
     cats = ["M1", "M2", "M3", "X1", "X2a", "X2b", "X3", "autre"]
-    w(f"{'Type':16s} {'Effectif':>9s}   " + "   ".join(f"{noms[k]:>27s}" for k in ("P", "S", "SD")))
+    court = {"P": "à plat", "N": "native", "ND": "native-décl.", "S": "structure", "SD": "struct.+décl."}
+    MET = ("P", "N", "ND", "S", "SD")
+    w(f"{'Type':16s} {'Effectif':>9s}   " + "  ".join(f"{court[k]:>13s}" for k in MET))
     lignes = [(c, lambda cc, c=c: cc == [c]) for c in cats] + [("plusieurs causes", lambda cc: len(cc) > 1)]
     for nom_l, test in lignes:
-        tot = {k: [0, 0] for k in ("P", "S", "SD")}
+        tot = {k: [0, 0] for k in MET}
         for r in rs:
             for p, cc in r["cat"].items():
                 if test(cc):
                     for k in tot: tot[k][1] += 1; tot[k][0] += (p in set(r[k]))
         n = tot["S"][1]
-        if n: w(f"{nom_l:16s} {n:9d}   " + "   ".join(f"{tot[k][0]/tot[k][1]*100:26.1f}%" for k in ("P", "S", "SD")))
+        if n: w(f"{nom_l:16s} {n:9d}   " + "  ".join(f"{tot[k][0]/tot[k][1]*100:12.1f}%" for k in MET))
     w("\n## D. Faux positifs de la structure (R1+R2), par raison, dans le périmètre")
     from collections import Counter
     cnt = Counter(); tot_fp = 0

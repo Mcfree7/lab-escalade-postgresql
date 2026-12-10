@@ -2,27 +2,31 @@
 Comptes par configuration : 40-80 ; tables sensibles : 4-6 ; expositions réelles au total : 6674 paires (compte, table) sur 120 configurations
 
 ## A. DANS le périmètre du détecteur (M1 héritage, M2 fonction SECURITY DEFINER, M3 affectation erronée ; leurres inclus)
-Méthode                              VP     FP     FN   Préc.  Rappel     F1   IC95 % du rappel (sur les configurations)
-Lecture à plat                      996   7947   3361   11.1%   22.9%  15.0%   [13.7-16.4]
-Structure (R1+R2)                  3415   1313    942   72.2%   78.4%  75.2%   [72.3-77.6]
-Structure + droits déclarés        3415    121    942   96.6%   78.4%  86.5%   [84.7-88.0]
+Méthode                              VP     FP     FN   Préc.  Rappel     F1   IC95 % précision | IC95 % rappel (rééchantillonnage des configurations) || par graine (E4)
+Lecture à plat                      996   7947   3361   11.1%   22.9%  15.0%   [10.1-12.3] | [20.6-25.6]  ||  [10.1-12.0] | [20.9-24.8]
+has_table_privilege                2887   8845   1470   24.6%   66.3%  35.9%   [23.0-26.4] | [61.4-71.9]  ||  [22.9-26.4] | [61.9-70.5]
+has_table_privilege moins déclarés   2887    466   1470   86.1%   66.3%  74.9%   [79.4-92.8] | [61.4-71.9]  ||  [81.2-91.6] | [61.9-70.5]
+Structure (R1+R2)                  3415   1313    942   72.2%   78.4%  75.2%   [67.9-76.2] | [75.6-80.5]  ||  [69.5-75.4] | [76.1-80.3]
+Structure + droits déclarés        3415    121    942   96.6%   78.4%  86.5%   [94.9-98.3] | [75.6-80.5]  ||  [95.0-98.0] | [76.1-80.3]
 
 ## B. TOUTES les expositions, y compris mécanismes hors périmètre (X1 SQL dynamique, X2 droit PUBLIC, X3 politique permissive)
-Méthode                              VP     FP     FN   Préc.  Rappel     F1   IC95 % du rappel (sur les configurations)
-Lecture à plat                      996   7947   5678   11.1%   14.9%  12.8%   [11.6-14.0]
-Structure (R1+R2)                  3488   1313   3186   72.7%   52.3%  60.8%   [57.7-63.7]
-Structure + droits déclarés        3488    121   3186   96.6%   52.3%  67.8%   [64.6-71.0]
+Méthode                              VP     FP     FN   Préc.  Rappel     F1   IC95 % précision | IC95 % rappel (rééchantillonnage des configurations) || par graine (E4)
+Lecture à plat                      996   7947   5678   11.1%   14.9%  12.8%   [10.1-12.3] | [13.1-17.0]  ||  [10.1-12.0] | [13.5-16.2]
+has_table_privilege                3177   8845   3497   26.4%   47.6%  34.0%   [24.5-28.7] | [43.2-52.8]  ||  [24.4-28.7] | [43.5-52.1]
+has_table_privilege moins déclarés   3177    466   3497   87.2%   47.6%  61.6%   [80.8-93.4] | [43.2-52.8]  ||  [82.3-92.3] | [43.5-52.1]
+Structure (R1+R2)                  3488   1313   3186   72.7%   52.3%  60.8%   [68.5-76.5] | [48.7-55.9]  ||  [70.0-75.8] | [48.7-56.2]
+Structure + droits déclarés        3488    121   3186   96.6%   52.3%  67.8%   [95.0-98.3] | [48.7-55.9]  ||  [95.1-98.1] | [48.7-56.2]
 
 ## C. Rappel par type de brèche (paires n'ayant qu'UNE cause ; les paires à causes multiples sont à part)
-Type              Effectif                Lecture à plat             Structure (R1+R2)   Structure + droits déclarés
-M1                    1408                          0.0%                        100.0%                        100.0%
-M2                    1079                          0.0%                        100.0%                        100.0%
-M3                     847                         95.5%                         10.3%                         10.3%
-X1                     561                          0.0%                          0.0%                          0.0%
-X2a                    259                          0.0%                          3.1%                          3.1%
-X2b                   1127                          0.0%                          5.7%                          5.7%
-X3                     221                          0.0%                          0.0%                          0.0%
-plusieurs causes      1172                         16.0%                         71.8%                         71.8%
+Type              Effectif          à plat         native   native-décl.      structure  struct.+décl.
+M1                    1408            0.0%         100.0%         100.0%         100.0%         100.0%
+M2                    1079            0.0%           0.0%           0.0%         100.0%         100.0%
+M3                     847           95.5%         100.0%         100.0%          10.3%          10.3%
+X1                     561            0.0%           0.0%           0.0%           0.0%           0.0%
+X2a                    259            0.0%         100.0%         100.0%           3.1%           3.1%
+X2b                   1127            0.0%           0.0%           0.0%           5.7%           5.7%
+X3                     221            0.0%           0.0%           0.0%           0.0%           0.0%
+plusieurs causes      1172           16.0%          56.6%          56.6%          71.8%          71.8%
 
 ## D. Faux positifs de la structure (R1+R2), par raison, dans le périmètre
      896  héritage légitime à plusieurs sauts signalé par R1 (la règle ne juge pas la légitimité)
