@@ -1,0 +1,41 @@
+===== 120 configurations aléatoires ; vérité terrain par EXÉCUTION =====
+Comptes par configuration : 40-80 ; tables sensibles : 4-6 ; expositions réelles au total : 6674 paires (compte, table) sur 120 configurations
+
+## A. DANS le périmètre du détecteur (M1 héritage, M2 fonction SECURITY DEFINER, M3 affectation erronée ; leurres inclus)
+Méthode                              VP     FP     FN   Préc.  Rappel     F1   IC95 % précision | IC95 % rappel (rééchantillonnage des configurations)
+Lecture à plat                      996   7947   3361   11.1%   22.9%  15.0%   [10.1-12.3] | [20.6-25.6]
+Structure (R1+R2)                  3415   1313    942   72.2%   78.4%  75.2%   [67.9-76.2] | [75.6-80.5]
+Structure + droits déclarés        3415    121    942   96.6%   78.4%  86.5%   [94.9-98.3] | [75.6-80.5]
+
+## B. TOUTES les expositions, y compris mécanismes hors périmètre (X1 SQL dynamique, X2 droit PUBLIC, X3 politique permissive)
+Méthode                              VP     FP     FN   Préc.  Rappel     F1   IC95 % précision | IC95 % rappel (rééchantillonnage des configurations)
+Lecture à plat                      996   7947   5678   11.1%   14.9%  12.8%   [10.1-12.3] | [13.1-17.0]
+Structure (R1+R2)                  3488   1313   3186   72.7%   52.3%  60.8%   [68.5-76.5] | [48.7-55.9]
+Structure + droits déclarés        3488    121   3186   96.6%   52.3%  67.8%   [95.0-98.3] | [48.7-55.9]
+
+## C. Rappel par type de brèche (paires n'ayant qu'UNE cause ; les paires à causes multiples sont à part)
+Type              Effectif                Lecture à plat             Structure (R1+R2)   Structure + droits déclarés
+M1                    1408                          0.0%                        100.0%                        100.0%
+M2                    1079                          0.0%                        100.0%                        100.0%
+M3                     847                         95.5%                         10.3%                         10.3%
+X1                     561                          0.0%                          0.0%                          0.0%
+X2a                    259                          0.0%                          3.1%                          3.1%
+X2b                   1127                          0.0%                          5.7%                          5.7%
+X3                     221                          0.0%                          0.0%                          0.0%
+plusieurs causes      1172                         16.0%                         71.8%                         71.8%
+
+## D. Faux positifs de la structure (R1+R2), par raison, dans le périmètre
+     896  héritage légitime à plusieurs sauts signalé par R1 (la règle ne juge pas la légitimité)
+     296  chemin redondant d'un compte à héritage résiduel (M1) sur une table déjà légitime pour lui
+     121  fonction dont le propriétaire n'a aucun droit (D4)
+
+## E. Par régime (paires d'expositions réelles / structure : VP FP FN, rappel, précision), dans le périmètre
+  RLS aucune  hiérarchie légitime h=0.0:  20 configs  expositions=  896  structure VP=724 FP=87 FN=172 (R 80.8% P 89.3%)  | + droits déclarés P 95.0% R 80.8%  | à plat R 19.1% P 11.5%
+  RLS aucune  hiérarchie légitime h=0.4:  20 configs  expositions= 1107  structure VP=957 FP=429 FN=150 (R 86.4% P 69.0%)  | + droits déclarés P 94.3% R 86.4%  | à plat R 15.1% P 13.0%
+  RLS mixte   hiérarchie légitime h=0.0:  20 configs  expositions=  676  structure VP=524 FP=61 FN=152 (R 77.5% P 89.6%)  | + droits déclarés P 98.9% R 77.5%  | à plat R 22.5% P 10.0%
+  RLS mixte   hiérarchie légitime h=0.4:  20 configs  expositions=  730  structure VP=588 FP=422 FN=142 (R 80.5% P 58.2%)  | + droits déclarés P 96.9% R 80.5%  | à plat R 21.9% P 11.0%
+  RLS forcee  hiérarchie légitime h=0.0:  20 configs  expositions=  458  structure VP=289 FP=32 FN=169 (R 63.1% P 90.0%)  | + droits déclarés P 100.0% R 63.1%  | à plat R 36.9% P 10.0%
+  RLS forcee  hiérarchie légitime h=0.4:  20 configs  expositions=  490  structure VP=333 FP=282 FN=157 (R 68.0% P 54.1%)  | + droits déclarés P 100.0% R 68.0%  | à plat R 36.1% P 11.7%
+
+## F. Risques latents (R3 : RLS activée mais non forcée) : table par table, sur toutes les configurations
+  VP=48 FP=0 FN=0  (la vue des risques latents couvre aussi les tables non sensibles ; ici seules les sensibles ont la RLS activée)

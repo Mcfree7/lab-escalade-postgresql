@@ -1,0 +1,15 @@
+# Données : jamais dans le dépôt
+*.csv
+*.json
+*.zip
+__pycache__/
+*.pyc
+.venv/
+venv*/
+# Fichiers sensibles
+correspondance_anonymisation*
+*NE_PAS_PARTAGER*
+*.env
+.env*
+# Sorties volumineuses
+*.png
