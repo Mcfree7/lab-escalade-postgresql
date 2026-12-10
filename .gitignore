@@ -13,3 +13,5 @@ correspondance_anonymisation*
 .env*
 # Sorties volumineuses
 *.png
+# Exception : résultats de la seconde expérience (contenu synthétique)
+!resultats_alea.json
