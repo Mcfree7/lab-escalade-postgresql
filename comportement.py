@@ -72,7 +72,9 @@ def remplir(rng, tpl, ag, comptes, tous, croise=False):
         c = rng.choice(comptes.get(ag) or tous)
     return tpl.format(ag=ag, c=c, nc="N" + str(rng.randint(10**8, 10**9)))
 
-def evenements(rng, users, ags, comptes, i1, n_train, n_test):
+def evenements(rng, users, ags, comptes, i1, n_train, n_test, bruit_compte=0.05, bruit_audit=0.03):
+    """bruit_compte : part des consultations de compte (guichet, chef) visant une autre agence ; bruit_audit : part des lectures d'audit du chef visant une autre agence.
+    Valeurs par défaut = celles du mémoire (5 % et 3 %) ; les faire varier sert à la mesure de sensibilité (mesure_e2_e3.py)."""
     tous = [x for v in comptes.values() for x in v]
     ag_of = {u: (a if a else rng.choice(ags)) for u, f, a in users}
     ev = []
@@ -80,9 +82,9 @@ def evenements(rng, users, ags, comptes, i1, n_train, n_test):
         for periode, n in (("train", n_train), ("test", n_test)):
             for _ in range(n):
                 poids, gab = zip(*PROFILS[fam]); tpl = rng.choices(gab, weights=poids)[0]
-                croise = fam in ("guichet", "chef") and "FROM client_compte.compte WHERE no_compte" in tpl and rng.random() < 0.05
+                croise = fam in ("guichet", "chef") and "FROM client_compte.compte WHERE no_compte" in tpl and rng.random() < bruit_compte
                 ag_use = ag_of[u]
-                if fam == "chef" and "compte_aud WHERE numero_agence" in tpl and rng.random() < 0.03:
+                if fam == "chef" and "compte_aud WHERE numero_agence" in tpl and rng.random() < bruit_audit:
                     ag_use = rng.choice([a for a in comptes if a != ag_of[u]])        # revue ponctuelle légitime d'une autre agence
                 ev.append((periode, u, fam, remplir(rng, tpl, ag_use, comptes, tous, croise), "normal"))
     fam_of = {u: f for u, f, _ in users}

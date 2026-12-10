@@ -84,3 +84,12 @@ ce que Ronao & Cho observent aussi ; le niveau dépend de la définition des pro
 
 ## Données : non incluses
 Les extraits anonymisés (événements, nœuds, arêtes), l'export Keycloak pseudonymisé et la table de correspondance d'anonymisation ne sont **pas** dans ce dépôt (voir `.gitignore`). Ils proviennent d'un système réel et restent hors dépôt.
+
+## Seconde expérience : configurations aléatoires (contenu synthétique)
+Base de TEST dédiée ; les rôles `reel_*` sont recréés à chaque lancement.
+
+    python3 lab_alea.py --graines 20 --sortie resultats/resultats_alea.txt   # 20 graines x 6 régimes (quelques minutes) ; écrit aussi resultats/resultats_alea.json
+    python3 gen_tableaux_alea.py resultats/resultats_alea.json tableaux_alea.tex   # tableaux LaTeX et figure, sans aucune valeur saisie à la main
+
+## Mesures complémentaires (décembre 2026)
+Voir `README_mesures.md` : E1 (has_table_privilege), E2 (sensibilité de I5), E3 (ablation), E5 (angles morts), E6 (temps de calcul). Sorties dans `resultats/resultats_e*.md`.
