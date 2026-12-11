@@ -118,36 +118,33 @@ import os, re
 for b in T:
     lab = re.search(r"\\label\{tab:([a-z0-9-]+)\}", b).group(1).replace("-", "_")
     open(os.path.join(os.path.dirname(os.path.abspath(out)), "tab_" + lab + ".tex"), "w", encoding="utf-8").write(b + "\n")
-# --- figure en pgfplots (compilee par LaTeX, sans matplotlib) ; les mecanismes non modelises valent 0 pour la structure
-labs_tex = [c if c != "multi" else "multi" for c, n, v in fig]
-xt = ",".join(labs_tex)
-xtl = ",".join(("{%s\\\\(n=%s)}" % (c if c != "multi" else "causes multiples", th(n))) for c, n, v in fig)
-series = [("Lecture à plat", "orange!80!black"), (r"\texttt{has\_table\_privilege}", "black!55"), ("Structure (R1 + R2)", "bleu"), ("Structure filtrée", "green!50!black")]
-plots = []
-for i, (lib, col) in enumerate(series):
-    pts = " ".join(f"({c},{v[i]*100:.1f})" for c, (cc, n, v) in zip(labs_tex, fig))
-    plots.append(r"\addplot[fill=%s,draw=none] coordinates {%s};" % (col, pts))
-nm = " ".join(r"\node[font=\scriptsize,text=gray,anchor=south] at (axis cs:%s,2) [xshift=0.55em] {n.m.};" % c for c in labs_tex if c in HORS)
-fig_tex = r"""\begin{tikzpicture}
-\begin{axis}[ybar, bar width=4.2pt, width=0.97\textwidth, height=6.4cm, ymin=0, ymax=105, ylabel={Rappel (\%%)},
-  symbolic x coords={%s}, xtick=data, xticklabels={%s}, xticklabel style={font=\scriptsize,align=center},
-  legend style={font=\scriptsize,draw=none,at={(0.5,1.02)},anchor=south,legend columns=4}, axis lines*=left, ymajorgrids, grid style={black!10}]
-%s
-\legend{%s}
-%s
-\end{axis}
-\end{tikzpicture}""" % (xt, xtl, "\n".join(plots), ",".join(l for l, c in series), nm)
-open(os.path.join(os.path.dirname(os.path.abspath(out)), "fig_alea_types.tex"), "w", encoding="utf-8").write("% Genere par gen_tableaux_alea.py -- ne pas editer a la main.\n" + fig_tex + "\n")
-# --- figure
+# --- figure : rappel par type de breche (matplotlib, meme style que graphiques.py / fig5)
+# les mecanismes non modelises (X1 a X3) valent 0 pour la structure et sont marques "n.m."
 try:
-    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-    labs = [c if c != "multi" else "causes\nmultiples" for c, n, v in fig]; import numpy as np
-    x = np.arange(len(fig)); w = .2; cols = ["#eb6834", "#777777", "#2a78d6", "#1baf7a"]
-    fg, ax = plt.subplots(figsize=(7.2, 3.9), dpi=220)
-    for i, (k, col) in enumerate(zip(("Lecture à plat", "has_table_privilege", "Structure (R1 + R2)", "Structure filtrée (droits déclarés)"), cols)):
-        ax.bar(x + (i - 1.5) * w, [v[i] * 100 for c, n, v in fig], w, label=k, color=col)
-    ax.set_xticks(x); ax.set_xticklabels([f"{l}\n(n={n})" for l, (c, n, v) in zip(labs, fig)], fontsize=10); ax.set_ylabel("Rappel (%)", fontsize=11); ax.tick_params(axis="y", labelsize=10); ax.set_ylim(0, 105)
-    ax.spines[["top", "right"]].set_visible(False); ax.legend(frameon=False, fontsize=10, loc="upper right"); fg.tight_layout()
-    fg.savefig(out.replace(".tex", "_rappel_types.png")); print("figure ok")
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt; import numpy as np
+    BLEU, ORANGE, AQUA, GRIS = "#2a78d6", "#eb6834", "#1baf7a", "#9b9a96"
+    ENCRE, ENCRE2, GRILLE, SURF = "#0b0b0b", "#52514e", "#e4e3df", "#fcfcfb"
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.edgecolor": GRILLE, "axes.labelcolor": ENCRE2,
+        "xtick.color": ENCRE2, "ytick.color": ENCRE, "text.color": ENCRE, "figure.facecolor": SURF, "axes.facecolor": SURF,
+        "axes.spines.top": False, "axes.spines.right": False, "axes.spines.left": False, "axes.grid": True, "axes.axisbelow": True,
+        "grid.color": GRILLE, "grid.linewidth": 0.6})
+    labs = [c if c != "multi" else "causes\nmultiples" for c, n, v in fig]
+    x = np.arange(len(fig)); w = 0.19
+    series = (("Lecture à plat", ORANGE), ("has_table_privilege", GRIS), ("Structure (R1 + R2)", BLEU), ("Structure filtrée (droits déclarés)", AQUA))
+    fg, ax = plt.subplots(figsize=(9.4, 3.8))
+    for i, (nom, col) in enumerate(series):
+        xs = x + (i - 1.5) * w * 1.12; vs = [v[i] * 100 for c, n, v in fig]
+        ax.bar(xs, vs, width=w, color=col, label=nom, edgecolor=SURF)
+        for xi, vi, (c, n, v) in zip(xs, vs, fig):
+            if c in HORS and i >= 2: continue
+            ax.text(xi, vi + 1.5, f"{vi:.0f}" if vi >= 99.5 or vi < 0.05 else f"{vi:.1f}", ha="center", fontsize=5.5, color=ENCRE2)
+    for xi, (c, n, v) in zip(x, fig):
+        if c in HORS: ax.text(xi + 0.56 * w * 1.12, 2, "n.m.", ha="center", fontsize=7, color=ENCRE2, style="italic")
+    ax.set_xticks(x); ax.set_xticklabels([f"{l}\n(n={n:,})".replace(",", " ") for l, (c, n, v) in zip(labs, fig)])
+    ax.set_ylim(0, 118); ax.set_yticks(range(0, 101, 20)); ax.set_ylabel("rappel (%) sur les expositions réelles"); ax.grid(axis="x", visible=False)
+    ax.legend(frameon=False, loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.02))
+    ax.set_title("Rappel par type de brèche (120 configurations aléatoires, vérité par exécution)", loc="left", fontsize=10, fontweight="bold", pad=14)
+    p = os.path.join(os.path.dirname(os.path.abspath(out)), "fig_alea_rappel_types.png")
+    fg.savefig(p, dpi=300, bbox_inches="tight", facecolor=SURF); plt.close(fg); print("[OK]", p)
 except Exception as e: print("figure non produite :", e)
 print("OK", out)
