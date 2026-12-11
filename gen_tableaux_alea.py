@@ -7,7 +7,10 @@ rs = json.load(open(src, encoding="utf-8"))
 f = lambda x: f"{x*100:.1f}".replace(".", "{,}")
 th = lambda n: f"{n:,}".replace(",", r"\,")
 HORS = {"X1", "X2a", "X2b", "X3"}
-NOM = {"P": "Lecture à plat", "S": "Structure (R1 + R2)", "SD": "Structure filtrée"}
+NOM = {"P": "Lecture à plat", "N": r"\texttt{has\_\allowbreak table\_\allowbreak privilege}", "ND": r"\texttt{has\_\allowbreak table\_\allowbreak privilege} moins droits déclarés",
+       "S": "Structure (R1 + R2)", "SD": "Structure filtrée"}
+METH = ("P", "N", "ND", "S", "SD")
+NM = r"\textcolor{gray}{n.m.}"   # mecanisme non modelise par la structure
 T = []
 # --- plan d'experience
 nconf = len(rs); seeds = len({r["seed"] for r in rs}); regimes = sorted({(r["rls"], r["h"]) for r in rs})
@@ -19,7 +22,7 @@ Comptes de connexion par configuration & %d à %d\\\hline
 Tables sensibles par configuration & %d à %d (sur 10 à 14 tables)\\\hline
 Familles de rôles par configuration & 6 à 8\\\hline
 Régimes de RLS & aucune ; mixte (forcée, non forcée ou absente selon la table) ; forcée\\\hline
-Hiérarchie légitime ($h$) & 0 (familles indépendantes) ; 0,4 (une famille peut hériter d'une autre, avec cette probabilité)\\\hline
+Hiérarchie légitime ($p_{\text{hiér}}$, notée \texttt{h} dans les scripts) & 0 (familles indépendantes) ; 0,4 (une famille peut hériter d'une autre, avec cette probabilité)\\\hline
 Expositions réelles (vérité par exécution) & %s paires (compte, table)\\\lignesnoires\bottomrule
 \end{tabular}
 \caption{Plan de la seconde expérience}\label{tab:alea-plan}
@@ -27,18 +30,18 @@ Expositions réelles (vérité par exécution) & %s paires (compte, table)\\\lig
 # --- performance : methodes en lignes, perimetre et ensemble cote a cote, IC sous la valeur
 def perf_cells(ens):
     a = L.agreger(rs, ens); out_ = {}
-    for k in ("P", "S", "SD"):
-        tp, fp, fn, p, r_, f1 = a[k]; lo, hi = L.boot_ic(rs, k, ens, 4); plo, phi = L.boot_ic(rs, k, ens, 3)
+    for k in METH:
+        tp, fp, fn, p, r_, f1 = a[k]; lo, hi = L.boot_ic_graine(rs, k, ens, 4); plo, phi = L.boot_ic_graine(rs, k, ens, 3)
         cel2 = lambda v, a_, b_: r"\begin{tabular}[c]{@{}c@{}}" + f(v) + r"\\[-2pt]{\scriptsize\textcolor{gray}{[" + f(a_) + "--" + f(b_) + r"]}}\end{tabular}"
         out_[k] = [cel2(p, plo, phi), cel2(r_, lo, hi), f(f1)]
     return out_, a
 dA, aA = perf_cells("dans"); dB, aB = perf_cells("tout")
 nA = aA["S"][0] + aA["S"][2]; nB = aB["S"][0] + aB["S"][2]
 lignes = []
-for k in ("P", "S", "SD"):
+for k in METH:
     lignes.append((r"\rowcolor{bleu!6}" if k == "S" else "") + NOM[k] + " & " + " & ".join(dA[k]) + " & " + " & ".join(dB[k]) + r"\\[3pt]")
 T.append(r"""\begin{table}[!htbp]\centering\small\renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.6cm}*{6}{>{\centering\arraybackslash}p{1.65cm}}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.2cm}*{6}{>{\centering\arraybackslash}p{1.45cm}}@{}}
 \specialrule{1.2pt}{0pt}{3pt}
  & \multicolumn{3}{c}{\textbf{Périmètre du détecteur}} & \multicolumn{3}{c}{\textbf{Hors périmètre inclus}}\\
  & \multicolumn{3}{c}{\footnotesize M1 à M3, leurres : %s expositions} & \multicolumn{3}{c}{\footnotesize X1 à X3 en plus : %s expositions}\\
@@ -56,22 +59,23 @@ cats = [("M1", "M1 héritage résiduel"), ("M2", "M2 fonction \\texttt{SECURITY 
         ("X2a", "X2a droit \\texttt{SELECT} à \\texttt{PUBLIC}"), ("X2b", "X2b fonction exécutable par \\texttt{PUBLIC}"), ("X3", "X3 politique RLS permissive")]
 rows = []; fig = []
 for c, nom in cats + [("multi", "Plusieurs causes")]:
-    tot = {k: [0, 0] for k in ("P", "S", "SD")}
+    tot = {k: [0, 0] for k in ("P", "N", "S", "SD")}
     for r in rs:
         for p, cc in r["cat"].items():
             if (cc == [c]) if c != "multi" else (len(cc) > 1):
                 for k in tot: tot[k][1] += 1; tot[k][0] += (p in set(r[k]))
     n = tot["S"][1]
     if n:
-        rows.append(f"{nom} & {th(n)} & {cel(tot['P'][0]/n)} & {cel(tot['S'][0]/n)} & {cel(tot['SD'][0]/n)}\\\\\\hline"); fig.append((c, n, [tot[k][0] / n for k in ("P", "S", "SD")]))
+        st = (lambda k: NM) if c in HORS else (lambda k: cel(tot[k][0]/n))
+        rows.append(f"{nom} & {th(n)} & {cel(tot['P'][0]/n)} & {cel(tot['N'][0]/n)} & {st('S')} & {st('SD')}\\\\\\hline"); fig.append((c, n, [tot[k][0] / n if not (c in HORS and k in ('S', 'SD')) else 0.0 for k in ("P", "N", "S", "SD")]))
 T.append(r"""\begin{table}[!htbp]\centering\footnotesize\setlength{\tabcolsep}{5pt}\sansespace\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{lrc!{\color{white}\vrule width 2pt}c!{\color{white}\vrule width 2pt}c}\toprule\lignesblanches\rowcolor{bleu!14}
-\textbf{Type de brèche} & \textbf{Paires} & \textbf{Lecture à plat} & \textbf{Structure} & \textbf{Structure filtrée}\\\hline
-\multicolumn{5}{l}{\emph{Brèches du périmètre (une seule cause)}}\\\hline
+\begin{tabular}{lrc!{\color{white}\vrule width 2pt}c!{\color{white}\vrule width 2pt}c!{\color{white}\vrule width 2pt}c}\toprule\lignesblanches\rowcolor{bleu!14}
+\textbf{Type de brèche} & \textbf{Paires} & \textbf{Lecture à plat} & \textbf{\texttt{has\_table\_privilege}} & \textbf{Structure} & \textbf{Structure filtrée}\\\hline
+\multicolumn{6}{l}{\emph{Brèches du périmètre (une seule cause)}}\\\hline
 %s
-\multicolumn{5}{l}{\emph{Mécanismes hors périmètre (une seule cause)}}\\\hline
+\multicolumn{6}{l}{\emph{Mécanismes hors périmètre (une seule cause) ; n.m. : non modélisé par la structure}}\\\hline
 %s
-\multicolumn{5}{l}{\emph{Paires atteignables par plusieurs voies}}\\\hline
+\multicolumn{6}{l}{\emph{Paires atteignables par plusieurs voies}}\\\hline
 %s
 \end{tabular}
 \caption{Rappel par type de brèche (en \%%)}\label{tab:alea-types}
@@ -87,7 +91,7 @@ for rls in ("aucune", "mixte", "forcee"):
 assert hs == [0.0, 0.4]
 T.append(r"""\begin{table}[!htbp]\centering\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.25}
 \begin{tabular}{|l|rccc|rccc|}\hline
-\rowcolor{bleu!14}[\dimexpr\tabcolsep-0.5pt\relax][\dimexpr\tabcolsep-0.5pt\relax]\multicolumn{1}{|l|}{} & \multicolumn{4}{c|}{\textbf{Familles indépendantes ($h=0$)}} & \multicolumn{4}{c|}{\textbf{Hiérarchie légitime ($h=0{,}4$)}}\\
+\rowcolor{bleu!14}[\dimexpr\tabcolsep-0.5pt\relax][\dimexpr\tabcolsep-0.5pt\relax]\multicolumn{1}{|l|}{} & \multicolumn{4}{c|}{\textbf{Familles indépendantes ($p_{\text{hiér}}=0$)}} & \multicolumn{4}{c|}{\textbf{Hiérarchie légitime ($p_{\text{hiér}}=0{,}4$)}}\\
 \rowcolor{bleu!14}[\dimexpr\tabcolsep-0.5pt\relax][\dimexpr\tabcolsep-0.5pt\relax]\multicolumn{1}{|l|}{\textbf{RLS}} & Expo. & Préc. & Rappel & \multicolumn{1}{c|}{Préc.\ filtrée} & Expo. & Préc. & Rappel & \multicolumn{1}{c|}{Préc.\ filtrée}\\\hline
 %s
 \hline\end{tabular}
@@ -114,14 +118,34 @@ import os, re
 for b in T:
     lab = re.search(r"\\label\{tab:([a-z0-9-]+)\}", b).group(1).replace("-", "_")
     open(os.path.join(os.path.dirname(os.path.abspath(out)), "tab_" + lab + ".tex"), "w", encoding="utf-8").write(b + "\n")
+# --- figure en pgfplots (compilee par LaTeX, sans matplotlib) ; les mecanismes non modelises valent 0 pour la structure
+labs_tex = [c if c != "multi" else "multi" for c, n, v in fig]
+xt = ",".join(labs_tex)
+xtl = ",".join(("{%s\\\\(n=%s)}" % (c if c != "multi" else "causes multiples", th(n))) for c, n, v in fig)
+series = [("Lecture à plat", "orange!80!black"), (r"\texttt{has\_table\_privilege}", "black!55"), ("Structure (R1 + R2)", "bleu"), ("Structure filtrée", "green!50!black")]
+plots = []
+for i, (lib, col) in enumerate(series):
+    pts = " ".join(f"({c},{v[i]*100:.1f})" for c, (cc, n, v) in zip(labs_tex, fig))
+    plots.append(r"\addplot[fill=%s,draw=none] coordinates {%s};" % (col, pts))
+nm = " ".join(r"\node[font=\scriptsize,text=gray,anchor=south] at (axis cs:%s,2) [xshift=0.55em] {n.m.};" % c for c in labs_tex if c in HORS)
+fig_tex = r"""\begin{tikzpicture}
+\begin{axis}[ybar, bar width=4.2pt, width=0.97\textwidth, height=6.4cm, ymin=0, ymax=105, ylabel={Rappel (\%%)},
+  symbolic x coords={%s}, xtick=data, xticklabels={%s}, xticklabel style={font=\scriptsize,align=center},
+  legend style={font=\scriptsize,draw=none,at={(0.5,1.02)},anchor=south,legend columns=4}, axis lines*=left, ymajorgrids, grid style={black!10}]
+%s
+\legend{%s}
+%s
+\end{axis}
+\end{tikzpicture}""" % (xt, xtl, "\n".join(plots), ",".join(l for l, c in series), nm)
+open(os.path.join(os.path.dirname(os.path.abspath(out)), "fig_alea_types.tex"), "w", encoding="utf-8").write("% Genere par gen_tableaux_alea.py -- ne pas editer a la main.\n" + fig_tex + "\n")
 # --- figure
 try:
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     labs = [c if c != "multi" else "causes\nmultiples" for c, n, v in fig]; import numpy as np
-    x = np.arange(len(fig)); w = .26; cols = ["#eb6834", "#2a78d6", "#1baf7a"]
+    x = np.arange(len(fig)); w = .2; cols = ["#eb6834", "#777777", "#2a78d6", "#1baf7a"]
     fg, ax = plt.subplots(figsize=(7.2, 3.9), dpi=220)
-    for i, (k, col) in enumerate(zip(("Lecture à plat", "Structure (R1 + R2)", "Structure filtrée (droits déclarés)"), cols)):
-        ax.bar(x + (i - 1) * w, [v[i] * 100 for c, n, v in fig], w, label=k, color=col)
+    for i, (k, col) in enumerate(zip(("Lecture à plat", "has_table_privilege", "Structure (R1 + R2)", "Structure filtrée (droits déclarés)"), cols)):
+        ax.bar(x + (i - 1.5) * w, [v[i] * 100 for c, n, v in fig], w, label=k, color=col)
     ax.set_xticks(x); ax.set_xticklabels([f"{l}\n(n={n})" for l, (c, n, v) in zip(labs, fig)], fontsize=10); ax.set_ylabel("Rappel (%)", fontsize=11); ax.tick_params(axis="y", labelsize=10); ax.set_ylim(0, 105)
     ax.spines[["top", "right"]].set_visible(False); ax.legend(frameon=False, fontsize=10, loc="upper right"); fg.tight_layout()
     fg.savefig(out.replace(".tex", "_rappel_types.png")); print("figure ok")
